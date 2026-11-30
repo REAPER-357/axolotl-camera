@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-src 'none'; form-action 'none'">
+<title>AXOLOTL CAM</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:#fff;font-family:system-ui,sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
+  .st{padding-top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 8px)}
+  .sb{padding-bottom:calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) + 10px)}
+  .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .rot{transition:transform .25s}
+  .screen{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;z-index:20}
+  .chip{border-radius:999px;padding:6px 12px;font-size:12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.18);white-space:nowrap}
+  .chip.on{background:#ff8fb3;color:#14060b;border-color:#ff8fb3}
+  .noscroll::-webkit-scrollbar{display:none}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-flash" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 2M9 2h6M12 2v4"/></symbol>
+  <symbol id="i-ratio" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11V9h3M17 13v2h-3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+  <symbol id="i-level" viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="3"/><circle cx="12" cy="12" r="2.2"/><path d="M8 8v8M16 8v8"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5.5"/><circle cx="8" cy="15" r="5.5"/><circle cx="16" cy="15" r="5.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="9" r="1.8"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4M8.7 13.5l6.6 4"/></symbol>
+  <symbol id="i-inspect" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5M11 8v.1M11 11v4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+  <symbol id="i-micoff" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M3 3l18 18"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9 8 11 4.6-2 8-6 8-11V5z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-axo" viewBox="0 0 64 64"><g stroke="#ff5c93" stroke-width="4" stroke-linecap="round" fill="none"><path d="M17 24 7 17M15 31 3 31M17 38 8 45M47 24l10-7M49 31h12M47 38l9 7"/></g><ellipse cx="32" cy="33" rx="19" ry="17" fill="#ffb3cb" stroke="none"/><g fill="#1a0b12" stroke="none"><circle cx="24" cy="29" r="3"/><circle cx="40" cy="29" r="3"/></g><path d="M26 39q6 5 12 0" fill="none" stroke="#1a0b12" stroke-width="2.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<!-- ===== Camera ===== -->
+<main id="cam" class="fixed inset-0">
+  <div id="stage" class="absolute overflow-hidden" style="touch-action:none">
+    <svg id="grid" class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 100"></svg>
+    <div id="level" class="absolute left-1/2 top-1/2 w-40 -ml-20 h-0.5 bg-white/80 pointer-events-none" hidden></div>
+    <div id="reticle" class="absolute w-20 h-20 -ml-10 -mt-10 border-2 border-axo rounded-full pointer-events-none" hidden></div>
+    <div id="countdown" class="absolute inset-0 flex items-center justify-center text-8xl font-light pointer-events-none" style="text-shadow:0 0 16px #000" hidden></div>
+    <div id="shade" class="absolute inset-0 bg-black pointer-events-none opacity-0 transition-opacity"></div>
+  </div>
+
+  <header class="st absolute top-0 inset-x-0 px-3 pb-2 flex justify-between items-center bg-gradient-to-b from-black/70 to-transparent">
+    <button id="bFlash" class="rot flex items-center gap-1 p-2" aria-label="Flash"><svg class="ic"><use href="#i-flash"/></svg><span class="text-[11px]"></span></button>
+    <button id="bTimer" class="rot flex items-center gap-1 p-2" aria-label="Timer"><svg class="ic"><use href="#i-timer"/></svg><span class="text-[11px]"></span></button>
+    <button id="bRatio" class="rot flex items-center gap-1 p-2" aria-label="Aspect ratio"><svg class="ic"><use href="#i-ratio"/></svg><span class="text-[11px]"></span></button>
+    <button id="bGrid" class="rot p-2" aria-label="Grid"><svg class="ic"><use href="#i-grid"/></svg></button>
+    <button id="bLevel" class="rot p-2" aria-label="Level"><svg class="ic"><use href="#i-level"/></svg></button>
+    <button id="bSettings" class="rot p-2" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+  </header>
+
+  <footer id="deck" class="sb absolute bottom-0 inset-x-0 flex flex-col gap-2 pt-2 bg-gradient-to-t from-black/80 to-transparent">
+    <div id="recBar" class="flex justify-center items-center gap-3" hidden>
+      <span id="recTime" class="chip" style="color:#ff6b6b">00:00</span>
+      <button id="bMute" class="chip" aria-label="Mute"><svg class="ic"><use href="#i-mic"/></svg></button>
+      <button id="bPause" class="chip" aria-label="Pause"><svg class="ic"><use href="#i-pause"/></svg></button>
+      <button id="bSnap" class="chip" aria-label="Take photo"><svg class="ic"><use href="#i-camera"/></svg></button>
+    </div>
+    <div class="flex justify-center items-center gap-2">
+      <div id="zooms" class="flex gap-2"></div>
+      <button id="bFilters" class="chip rot" aria-label="Filters"><svg class="ic" style="width:18px;height:18px"><use href="#i-filter"/></svg></button>
+      <button id="bQuality" class="chip" hidden></button>
+    </div>
+    <div id="filters" class="noscroll flex gap-2 overflow-x-auto px-3" hidden></div>
+    <nav id="modes" class="flex justify-center gap-8 text-sm font-semibold tracking-widest">
+      <button data-mode="photo" class="py-1">PHOTO</button>
+      <button data-mode="video" class="py-1">VIDEO</button>
+    </nav>
+    <div class="flex justify-around items-center">
+      <button id="bGallery" class="rot w-14 h-14 rounded-xl border border-white/30 bg-neutral-900 overflow-hidden flex items-center justify-center" aria-label="Gallery"><svg class="ic"><use href="#i-image"/></svg><img alt="" class="w-full h-full object-cover" hidden></button>
+      <button id="shutter" class="w-20 h-20 rounded-full border-4 border-white p-1.5" aria-label="Shutter"><span id="shutterDot" class="block w-full h-full rounded-full bg-white transition-all"></span></button>
+      <button id="bFlip" class="rot w-14 h-14 rounded-full bg-neutral-900/80 flex items-center justify-center" aria-label="Switch camera"><svg class="ic"><use href="#i-flip"/></svg></button>
+    </div>
+  </footer>
+</main>
+
+<div id="blocked" class="screen items-center justify-center gap-4 p-8 text-center" hidden>
+  <svg class="w-24 h-24"><use href="#i-axo"/></svg>
+  <p id="blockedText" class="text-neutral-300"></p>
+  <button id="bRetry" class="chip on">Try again</button>
+</div>
+
+<!-- ===== Gallery ===== -->
+<section id="gallery" class="screen" hidden>
+  <div class="st flex items-center gap-2 px-2 pb-2"><button class="p-2" data-back><svg class="ic"><use href="#i-back"/></svg></button><h1 class="text-lg font-semibold">Your captures</h1></div>
+  <div id="thumbs" class="flex-1 overflow-y-auto grid grid-cols-3 gap-0.5 content-start sb"></div>
+</section>
+
+<!-- ===== Viewer ===== -->
+<section id="viewer" class="screen" style="z-index:21" hidden>
+  <div class="st flex items-center gap-2 px-2 pb-2"><button class="p-2" data-back><svg class="ic"><use href="#i-back"/></svg></button><span id="vName" class="text-sm truncate flex-1"></span><span id="vBadge" class="chip" hidden></span></div>
+  <div class="flex-1 min-h-0 relative flex items-center justify-center">
+    <img id="vImg" alt="" class="max-w-full max-h-full">
+    <button id="vPlay" class="absolute w-20 h-20 rounded-full bg-black/60 flex items-center justify-center" aria-label="Play" hidden><svg class="ic" style="width:36px;height:36px"><use href="#i-play"/></svg></button>
+  </div>
+  <div class="sb flex justify-around pt-3 text-xs">
+    <button id="vInspect" class="flex flex-col items-center gap-1"><svg class="ic"><use href="#i-inspect"/></svg>Metadata</button>
+    <button id="vShare" class="flex flex-col items-center gap-1"><svg class="ic"><use href="#i-share"/></svg>Share</button>
+    <button id="vDelete" class="flex flex-col items-center gap-1"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
+  </div>
+</section>
+
+<section id="inspector" class="screen" style="z-index:22" hidden>
+  <div class="st flex items-center gap-2 px-2 pb-2"><button class="p-2" data-back><svg class="ic"><use href="#i-back"/></svg></button><h1 class="text-lg font-semibold">Metadata inspector</h1></div>
+  <div id="tags" class="sb flex-1 overflow-y-auto px-4 select-text"></div>
+</section>
+
+<!-- ===== Settings ===== -->
+<section id="settings" class="screen" hidden>
+  <div class="st flex items-center gap-2 px-2 pb-2"><button class="p-2" data-back><svg class="ic"><use href="#i-back"/></svg></button><h1 class="text-lg font-semibold">Settings</h1></div>
+  <div class="sb flex-1 overflow-y-auto px-4">
+    <div class="flex flex-col items-center py-4 gap-2">
+      <img id="emblem" src="icon.png" alt="" class="w-28 h-28 object-contain" hidden>
+      <svg id="emblemFallback" class="w-28 h-28"><use href="#i-axo"/></svg>
+      <div class="font-bold tracking-widest text-axo">AXOLOTL CAMERA</div>
+      <div class="text-xs text-neutral-400 flex items-center gap-1"><svg class="ic" style="width:16px;height:16px"><use href="#i-shield"/></svg>Offline. No AI. No internet or location permission.</div>
+    </div>
+    <div id="rows"></div>
+  </div>
+</section>
+
+<div id="toast" class="fixed left-4 right-4 top-24 z-50 flex justify-center pointer-events-none" hidden><span class="rounded-xl bg-neutral-900/95 border border-white/15 px-4 py-2 text-sm text-center"></span></div>
+<div id="screenFlash" class="fixed inset-0 z-40" hidden></div>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const native = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AxCam;
+// In a desktop browser there is no camera plugin: this stand-in only lets the screens be previewed.
+const cam = native || new Proxy({}, { get: (_, name) => async () => (
+  name === 'permissions' ? { granted: true } :
+  name === 'open' ? { minZoom: 0.6, maxZoom: 8, evMin: -12, evMax: 12, evStep: 1 / 6, snapshot: true } :
+  name === 'list' ? { items: [] } :
+  name === 'addListener' ? {} : {}) });
+
+/* ---------- settings ---------- */
+const DEFAULTS = {
+  keepDate: true, randomName: false, folder: 'AxolotlCam', reencode: true, badge: true,
+  jpegQuality: 95, mirror: true, flashColor: '#ffffff',
+  quality: '1080', fps: 30, stabilize: true, audio: true, bitrate: 0,
+  volume: 'shutter', sound: true, keepAwake: true, maxBrightness: false,
+  mode: 'photo', facing: 'back', flash: 'off', timer: 0, aspect: '4:3', grid: 'off', level: false, filter: 'none'
+};
+let S = { ...DEFAULTS };
+try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('axolotl') || '{}') }; } catch (e) { /* defaults */ }
+const save = () => { try { localStorage.setItem('axolotl', JSON.stringify(S)); } catch (e) { /* not stored */ } };
+
+/* ---------- filters: 4x5 colour matrices shared by preview and saved photo ---------- */
+const ID = [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];
+const sat = (s, r = 1, g = 1, b = 1, off = 0) => {
+  const lr = .2126 * (1 - s), lg = .7152 * (1 - s), lb = .0722 * (1 - s);
+  return [(lr+s)*r, lg*r, lb*r, 0, off,  lr*g, (lg+s)*g, lb*g, 0, off,  lr*b, lg*b, (lb+s)*b, 0, off,  0,0,0,1,0];
+};
+const contrast = (m, c, lift = 0) => m.map((v, i) => i >= 15 ? v : i % 5 === 4 ? v * c + 128 * (1 - c) + lift : v * c);
+const FILTERS = {
+  none:    ['Original', ID],
+  vivid:   ['Vivid', contrast(sat(1.35), 1.08)],
+  warm:    ['Warm', sat(1.05, 1.12, 1.02, .86)],
+  cool:    ['Cool', sat(1.02, .9, 1, 1.14)],
+  axolotl: ['Axolotl', sat(.95, 1.12, .93, 1.02, 8)],
+  lagoon:  ['Lagoon', sat(1.1, .86, 1.07, 1.05)],
+  fade:    ['Fade', contrast(sat(.75), .82, 14)],
+  mono:    ['Mono', sat(0)],
+  noir:    ['Noir', contrast(sat(0), 1.4, -6)],
+  sepia:   ['Sepia', [.393,.769,.189,0,0, .349,.686,.168,0,0, .272,.534,.131,0,0, 0,0,0,1,0]],
+  invert:  ['Negative', [-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0]]
+};
+const matrix = () => (S.mode === 'photo' && FILTERS[S.filter] ? FILTERS[S.filter][1] : ID);
+
+/* ---------- state ---------- */
+let info = { minZoom: 1, maxZoom: 1, evMin: 0, evMax: 0, evStep: 0, snapshot: true };
+let zoom = 1, ev = 0, locked = false, busy = false, counting = 0;
+let rec = null; // {paused, muted, saving}
+let stack = [];
+
+let toastTimer;
+function toast(text, ms = 2600) {
+  $('#toast span').textContent = text; $('#toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, ms);
+}
+const message = (e) => (e && e.message) || String(e);
+
+/* ---------- layout and camera ---------- */
+function layout() {
+  const vw = innerWidth, vh = innerHeight;
+  const top = $('header').offsetHeight || 56;
+  const wanted = S.mode === 'video' ? '16:9' : S.aspect;
+  let w = vw, h;
+  if (wanted === 'full') h = vh;
+  else h = vw * (wanted === '1:1' ? 1 : wanted === '4:3' ? 4 / 3 : 16 / 9);
+  if (h > vh) { h = vh; w = h * (wanted === '16:9' ? 9 / 16 : wanted === '1:1' ? 1 : .75); }
+  let y = wanted === '16:9' || wanted === 'full' ? Math.max(0, (vh - h) / 2) : top;
+  if (wanted === '1:1') y = top + Math.max(0, (vw * 4 / 3 - h) / 2);
+  const r = { x: (vw - w) / 2, y, w, h, vw };
+  Object.assign($('#stage').style, { left: r.x + 'px', top: r.y + 'px', width: w + 'px', height: h + 'px' });
+  return r;
+}
+
+let opening = Promise.resolve();
+function openCamera() {
+  opening = opening.then(async () => {
+    if (rec || document.hidden) return;
+    try {
+      if (!(await cam.permissions({ name: 'camera' })).granted) return block('AXOLOTL CAM needs the camera permission. If Android no longer asks, turn it on in the app settings.');
+      if (S.mode === 'video' && S.audio) await cam.permissions({ name: 'mic' });
+      const rect = layout();
+      info = await cam.open({
+        rect, facing: S.facing, mode: S.mode, capture: S.aspect === '4:3' || S.aspect === '1:1' ? '4:3' : '16:9',
+        filter: matrix(), flash: S.flash, quality: S.quality, fps: S.fps, stabilize: S.stabilize,
+        bitrate: S.bitrate, mirror: S.mirror, reencode: S.reencode, jpegQuality: S.jpegQuality
+      });
+      zoom = 1; ev = 0; locked = false; $('#reticle').hidden = true; $('#blocked').hidden = true;
+      if (info.note) toast(info.note);
+      paint();
+    } catch (e) { toast(message(e), 5000); }
+  });
+  return opening;
+}
+function block(text) { $('#blockedText').textContent = text; $('#blocked').hidden = false; }
+$('#bRetry').onclick = () => openCamera().then(windowState);
+
+function windowState() {
+  const onCamera = stack.length === 0;
+  cam.setWindow({ captureKeys: onCamera && S.volume !== 'system', keepAwake: S.keepAwake && (onCamera || !!rec), maxBrightness: S.maxBrightness && onCamera });
+}
+
+/* ---------- painting ---------- */
+const GRIDS = {
+  off: [], thirds: [33.33, 66.67], golden: [38.2, 61.8], cross: [50]
+};
+function paint() {
+  $('#bFlash span').textContent = S.flash.toUpperCase();
+  $('#bFlash').classList.toggle('text-axo', S.flash !== 'off');
+  $('#bTimer span').textContent = S.timer ? S.timer + 's' : '';
+  $('#bTimer').classList.toggle('text-axo', S.timer > 0);
+  $('#bRatio span').textContent = S.mode === 'video' ? '16:9' : S.aspect.toUpperCase();
+  $('#bGrid').classList.toggle('text-axo', S.grid !== 'off');
+  $('#bLevel').classList.toggle('text-axo', S.level);
+  $('#level').hidden = !S.level;
+  $('#grid').innerHTML = (GRIDS[S.grid] || []).map((p) => {
+    const c = S.grid === 'cross' ? [[p, 40, p, 60], [40, p, 60, p]] : [[p, 0, p, 100], [0, p, 100, p]];
+    return c.map((l) => `<line x1="${l[0]}" y1="${l[1]}" x2="${l[2]}" y2="${l[3]}" stroke="rgba(255,255,255,.55)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('');
+  }).join('');
+  $$('[data-mode]').forEach((b) => { b.className = 'py-1 ' + (b.dataset.mode === S.mode ? 'text-axo' : 'text-white/60'); });
+  $('#bFilters').hidden = S.mode !== 'photo';
+  if (S.mode !== 'photo') $('#filters').hidden = true;
+  $('#bQuality').hidden = S.mode !== 'video';
+  $('#bQuality').textContent = `${S.quality === '2160' ? '4K' : S.quality + 'p'} · ${S.fps}`;
+  paintZoom(); paintRec();
+  $$('#filters button').forEach((b) => b.classList.toggle('on', b.dataset.f === S.filter));
+}
+function paintZoom() {
+  const steps = [info.minZoom < 0.95 ? info.minZoom : null, 1, 2, 5].filter((z) => z && z <= info.maxZoom + .01);
+  const current = steps.reduce((a, z) => (zoom >= z - .01 ? z : a), steps[0]);
+  $('#zooms').innerHTML = steps.map((z) => `<button class="chip rot ${z === current ? 'on' : ''}" data-z="${z}">${(z === current ? zoom : z).toFixed(1).replace('.0', '')}×</button>`).join('');
+  applyRotation();
+}
+function paintRec() {
+  $('#recBar').hidden = !rec;
+  const dot = $('#shutterDot');
+  dot.style.background = S.mode === 'video' ? '#ff3b3b' : '#fff';
+  dot.style.transform = rec ? 'scale(.5)' : 'none';
+  dot.style.borderRadius = rec ? '10px' : '999px';
+  for (const el of ['#modes', '#bFlip', '#bGallery', 'header', '#bQuality']) $(el).style.visibility = rec ? 'hidden' : '';
+  if (!rec) return;
+  $('#bMute use').setAttribute('href', rec.muted ? '#i-micoff' : '#i-mic');
+  $('#bMute').hidden = !rec.audio;
+  $('#bPause use').setAttribute('href', rec.paused ? '#i-play' : '#i-pause');
+  $('#bSnap').hidden = !info.snapshot;
+}
+let iconTurn = 0;
+function applyRotation() { $$('.rot').forEach((e) => { e.style.transform = `rotate(${iconTurn}deg)`; }); }
+
+/* ---------- capture ---------- */
+function photoOptions() {
+  const r = $('#stage').getBoundingClientRect();
+  return {
+    filter: matrix(), mirror: S.mirror, ratio: r.height / r.width, jpegQuality: S.jpegQuality, reencode: S.reencode,
+    keepDate: S.keepDate, randomName: S.randomName, folder: S.folder, sound: S.sound
+  };
+}
+async function takePhoto() {
+  if (busy) return;
+  busy = true;
+  const lightUp = S.facing === 'front' && (S.flash === 'on' || S.flash === 'torch');
+  try {
+    if (lightUp) {
+      $('#screenFlash').style.background = S.flashColor; $('#screenFlash').hidden = false;
+      await cam.setWindow({ captureKeys: true, keepAwake: S.keepAwake, maxBrightness: true });
+      await sleep(650);
+    }
+    $('#shade').style.opacity = '.7'; setTimeout(() => { $('#shade').style.opacity = '0'; }, 110);
+    const result = await cam.capture(photoOptions());
+    if (result && result.uri) refreshThumb(result.uri);
+    if (!native) toast('Browser preview: the camera works in the Android app.');
+    return true;
+  } catch (e) { toast(message(e), 4000); return false; }
+  finally {
+    busy = false;
+    if (lightUp) { $('#screenFlash').hidden = true; windowState(); }
+  }
+}
+async function countdown() {
+  if (!S.timer) return true;
+  const mine = ++counting;
+  $('#countdown').hidden = false;
+  for (let s = S.timer; s > 0; s--) {
+    $('#countdown').textContent = s;
+    await sleep(1000);
+    if (mine !== counting) return false;
+  }
+  counting = 0; $('#countdown').hidden = true;
+  return true;
+}
+function cancelCountdown() { if (!counting) return false; counting = 0; $('#countdown').hidden = true; return true; }
+
+async function pressShutter() {
+  if (cancelCountdown()) return;
+  if (S.mode === 'photo') { if (await countdown()) takePhoto(); return; }
+  if (rec) { if (!rec.saving) await cam.controlRecording({ action: 'stop' }); return; }
+  if (busy || !(await countdown())) return;
+  busy = true;
+  try {
+    const audio = S.audio && (await cam.permissions({ name: 'mic' })).granted;
+    if (S.audio && !audio) toast('Microphone is off, recording without sound.');
+    rec = { paused: false, muted: false, saving: false, audio };
+    $('#recTime').textContent = '00:00'; paintRec();
+    await cam.startRecording({ audio, keepDate: S.keepDate, randomName: S.randomName, folder: S.folder, sound: S.sound });
+    windowState();
+  } catch (e) { rec = null; paintRec(); toast(message(e), 4000); }
+  finally { busy = false; }
+}
+
+// Tap for one photo, hold for a burst of up to 20.
+let holdTimer = null, bursting = false, held = false;
+const shutter = $('#shutter');
+shutter.addEventListener('pointerdown', (e) => {
+  shutter.setPointerCapture(e.pointerId); held = true; bursting = false;
+  if (S.mode === 'photo' && !S.timer) holdTimer = setTimeout(async () => {
+    bursting = true;
+    let n = 0;
+    while (held && n < 20) { if (!(await takePhoto())) break; n++; $('#countdown').textContent = n; $('#countdown').hidden = false; }
+    $('#countdown').hidden = true;
+  }, 450);
+});
+shutter.addEventListener('pointerup', () => { held = false; clearTimeout(holdTimer); if (!bursting) pressShutter(); });
+shutter.addEventListener('pointercancel', () => { held = false; clearTimeout(holdTimer); });
+
+$('#bMute').onclick = async () => { rec.muted = !rec.muted; paintRec(); await cam.controlRecording({ action: rec.muted ? 'mute' : 'unmute' }); };
+$('#bPause').onclick = async () => { rec.paused = !rec.paused; paintRec(); await cam.controlRecording({ action: rec.paused ? 'pause' : 'resume' }); };
+$('#bSnap').onclick = () => takePhoto();
+
+/* ---------- controls ---------- */
+const cycle = (list, value) => list[(list.indexOf(value) + 1) % list.length];
+$('#bFlash').onclick = () => {
+  S.flash = cycle(S.mode === 'video' ? ['off', 'torch'] : ['off', 'auto', 'on', 'torch'], S.flash);
+  save(); paint(); cam.setFlash({ flash: S.flash });
+};
+$('#bTimer').onclick = () => { S.timer = cycle([0, 3, 5, 10], S.timer); save(); paint(); };
+$('#bRatio').onclick = () => {
+  if (S.mode === 'video') return toast('Video records in 16:9.');
+  S.aspect = cycle(['4:3', '16:9', '1:1', 'full'], S.aspect); save(); paint(); openCamera();
+};
+$('#bGrid').onclick = () => { S.grid = cycle(['off', 'thirds', 'golden', 'cross'], S.grid); save(); paint(); toast({ off: 'Grid off', thirds: 'Rule of thirds', golden: 'Golden ratio', cross: 'Crosshair' }[S.grid], 1200); };
+$('#bLevel').onclick = () => { S.level = !S.level; save(); paint(); };
+$('#bFlip').onclick = () => { S.facing = S.facing === 'back' ? 'front' : 'back'; save(); openCamera(); };
+$('#bQuality').onclick = () => {
+  const all = ['720 30', '1080 24', '1080 30', '1080 60', '2160 30'];
+  [S.quality, S.fps] = cycle(all, `${S.quality} ${S.fps}`).split(' ').map((v, i) => (i ? +v : v));
+  save(); paint(); openCamera();
+};
+function setMode(mode) {
+  if (rec || mode === S.mode) return;
+  cancelCountdown();
+  S.mode = mode;
+  if (mode === 'video' && S.flash !== 'torch') S.flash = 'off';
+  if (mode === 'photo' && S.flash === 'torch') S.flash = 'off';
+  save(); paint(); openCamera();
+}
+$$('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
+
+$('#filters').innerHTML = Object.entries(FILTERS).map(([k, f]) => `<button class="chip" data-f="${k}">${f[0]}</button>`).join('');
+$('#filters').onclick = (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  S.filter = b.dataset.f; save(); paint(); cam.setFilter({ filter: matrix() });
+};
+$('#bFilters').onclick = () => { $('#filters').hidden = !$('#filters').hidden; };
+
+function setZoom(z) { zoom = Math.max(info.minZoom, Math.min(info.maxZoom, z)); cam.setZoom({ ratio: zoom }); paintZoom(); }
+$('#zooms').onclick = (e) => { const b = e.target.closest('[data-z]'); if (b) setZoom(+b.dataset.z); };
+
+let evShown = 0;
+function setEv(index) {
+  index = Math.max(info.evMin, Math.min(info.evMax, Math.round(index)));
+  if (index === ev) return;
+  ev = index; cam.setExposure({ index });
+  clearTimeout(evShown);
+  evShown = setTimeout(() => toast(`Exposure ${ev * info.evStep >= 0 ? '+' : ''}${(ev * info.evStep).toFixed(1)} EV`, 900), 60);
+}
+
+/* ---------- gestures: tap focus, hold to lock, pinch zoom, swipe up/down EV, sideways mode ---------- */
+const stage = $('#stage'), points = new Map();
+let g = null, reticleTimer;
+function focusAt(x, y, lock) {
+  const r = stage.getBoundingClientRect(), ret = $('#reticle');
+  locked = lock;
+  Object.assign(ret.style, { left: (x - r.left) + 'px', top: (y - r.top) + 'px', borderStyle: lock ? 'dashed' : 'solid' });
+  ret.hidden = false; clearTimeout(reticleTimer);
+  if (!lock) reticleTimer = setTimeout(() => { ret.hidden = true; }, 1600);
+  cam.focus({ x: (x - r.left) / r.width, y: (y - r.top) / r.height, lock });
+  if (lock) toast('Focus and exposure locked. Tap to unlock.', 1800);
+}
+stage.addEventListener('pointerdown', (e) => {
+  stage.setPointerCapture(e.pointerId);
+  points.set(e.pointerId, e);
+  if (points.size === 1) {
+    g = { x: e.clientX, y: e.clientY, kind: null, ev };
+    g.hold = setTimeout(() => { if (g && !g.kind) { g.kind = 'lock'; focusAt(g.x, g.y, true); } }, 600);
+  } else if (g && points.size === 2) {
+    clearTimeout(g.hold);
+    const [a, b] = [...points.values()];
+    g.kind = 'pinch'; g.dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); g.zoom = zoom;
+  }
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!g || !points.has(e.pointerId)) return;
+  points.set(e.pointerId, e);
+  if (g.kind === 'pinch') {
+    if (points.size < 2) return;
+    const [a, b] = [...points.values()];
+    return setZoom(g.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / Math.max(1, g.dist));
+  }
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (!g.kind && Math.hypot(dx, dy) > 18) { clearTimeout(g.hold); g.kind = Math.abs(dx) > Math.abs(dy) ? 'mode' : 'ev'; }
+  if (g.kind === 'ev') setEv(g.ev - dy / 240 * (info.evMax - info.evMin));
+});
+function endPointer(e) {
+  if (!points.delete(e.pointerId) || !g || points.size) return;
+  clearTimeout(g.hold);
+  if (e.type === 'pointerup') {
+    if (!g.kind) {
+      if (locked) { locked = false; $('#reticle').hidden = true; cam.unlockFocus(); toast('Unlocked', 900); }
+      else focusAt(g.x, g.y, false);
+    } else if (g.kind === 'mode' && Math.abs(e.clientX - g.x) > 70) setMode(e.clientX < g.x ? 'video' : 'photo');
+  }
+  g = null;
+}
+stage.addEventListener('pointerup', endPointer);
+stage.addEventListener('pointercancel', endPointer);
+
+/* ---------- screens ---------- */
+function show(id) {
+  cancelCountdown();
+  stack.push(id); $('#' + id).hidden = false; $('#cam').style.visibility = 'hidden'; windowState();
+}
+function goBack() {
+  const id = stack.pop();
+  if (!id) return false;
+  $('#' + id).hidden = true;
+  if (!stack.length) {
+    $('#cam').style.visibility = '';
+    windowState();
+    if (id === 'settings') { paint(); openCamera(); }
+  }
+  return true;
+}
+$$('[data-back]').forEach((b) => { b.onclick = goBack; });
+
+/* ---------- gallery ---------- */
+let current = null;
+async function refreshThumb(uri) {
+  try {
+    if (!uri) { const list = (await cam.list()).items; uri = list.length ? list[0].uri : null; }
+    const img = $('#bGallery img');
+    if (uri) img.src = (await cam.thumbnail({ uri })).data;
+    img.hidden = !uri; $('#bGallery svg').style.display = uri ? 'none' : '';
+  } catch (e) { /* thumbnail is optional */ }
+}
+const watcher = new IntersectionObserver((entries) => entries.forEach(async (en) => {
+  if (!en.isIntersecting) return;
+  watcher.unobserve(en.target);
+  try { en.target.querySelector('img').src = (await cam.thumbnail({ uri: en.target.dataset.uri })).data; } catch (e) { /* leave blank */ }
+}), { root: $('#thumbs'), rootMargin: '200px' });
+async function loadGallery() {
+  const box = $('#thumbs'); box.textContent = ''; watcher.disconnect();
+  try {
+    const items = (await cam.list()).items;
+    if (!items.length) box.innerHTML = '<p class="col-span-3 text-center text-neutral-400 py-16">Nothing captured yet.</p>';
+    for (const item of items) {
+      const b = document.createElement('button');
+      b.className = 'relative aspect-square bg-neutral-900'; b.dataset.uri = item.uri;
+      b.innerHTML = '<img alt="" class="w-full h-full object-cover">' + (item.video ? '<svg class="ic absolute right-1 bottom-1"><use href="#i-play"/></svg>' : '');
+      b.onclick = () => openItem(item);
+      box.appendChild(b); watcher.observe(b);
+    }
+  } catch (e) { toast(message(e)); }
+}
+$('#bGallery').onclick = () => { show('gallery'); loadGallery(); };
+async function openItem(item) {
+  current = item; show('viewer'); resetDelete();
+  $('#vName').textContent = item.name; $('#vImg').removeAttribute('src'); $('#vPlay').hidden = !item.video; $('#vBadge').hidden = true;
+  try {
+    const data = item.video ? (await cam.thumbnail({ uri: item.uri })).data : (await cam.view({ uri: item.uri })).data;
+    if (current === item) $('#vImg').src = data;
+    if (S.badge) {
+      const tags = (await cam.inspect({ uri: item.uri, video: item.video })).tags;
+      if (current !== item) return;
+      const bad = tags.filter((t) => !t.allowed).length;
+      $('#vBadge').textContent = bad ? `${bad} extra item${bad > 1 ? 's' : ''}` : 'Clean ✓';
+      $('#vBadge').className = 'chip ' + (bad ? 'text-red-400' : 'text-green-400');
+      $('#vBadge').hidden = false;
+    }
+  } catch (e) { toast(message(e)); }
+}
+$('#vPlay').onclick = () => cam.play({ uri: current.uri }).catch((e) => toast(message(e)));
+$('#vShare').onclick = () => cam.share({ uri: current.uri, video: current.video }).catch((e) => toast(message(e)));
+let armed = false, armTimer;
+function resetDelete() { armed = false; clearTimeout(armTimer); $('#vDelete span').textContent = 'Delete'; $('#vDelete').classList.remove('text-red-400'); }
+$('#vDelete').onclick = async () => {
+  if (!armed) { armed = true; $('#vDelete span').textContent = 'Tap again'; $('#vDelete').classList.add('text-red-400'); armTimer = setTimeout(resetDelete, 3000); return; }
+  try { await cam.remove({ uri: current.uri }); resetDelete(); goBack(); loadGallery(); refreshThumb(); }
+  catch (e) { toast(message(e)); }
+};
+$('#vInspect').onclick = async () => {
+  show('inspector');
+  const box = $('#tags'); box.textContent = 'Reading the file…';
+  try {
+    const tags = (await cam.inspect({ uri: current.uri, video: current.video })).tags;
+    const bad = tags.filter((t) => !t.allowed).length;
+    box.textContent = '';
+    const add = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; box.appendChild(d); return d; };
+    add('rounded-xl p-3 mb-3 text-sm ' + (bad ? 'bg-red-950 text-red-200' : 'bg-green-950 text-green-200'),
+      bad ? `${bad} item(s) outside the allowlist.` : 'Only allowed items found: no location, camera make, model or software tags.');
+    for (const t of tags) {
+      const row = add('py-2 border-b border-white/10', '');
+      const name = document.createElement('div'); name.className = 'text-xs ' + (t.allowed ? 'text-neutral-400' : 'text-red-400'); name.textContent = `${t.group} · ${t.name}`;
+      const val = document.createElement('div'); val.className = 'text-sm break-all'; val.textContent = t.value;
+      row.append(name, val);
+    }
+    add('text-xs text-neutral-500 py-4', 'This lists what is inside the file. Android also keeps its own file name and saved-time record on the phone, outside the file.');
+  } catch (e) { box.textContent = message(e); }
+};
+
+/* ---------- settings screen ---------- */
+const ROWS = [
+  ['Metadata and privacy'],
+  ['keepDate', 'Keep date and time taken', 'Off strips it and forces random file names.', 'toggle'],
+  ['randomName', 'Random file names', 'Instead of IMG_ or VID_ with date and time.', 'toggle'],
+  ['reencode', 'Re-encode every photo', 'Replaces the camera maker’s compression tables.', 'toggle'],
+  ['badge', 'Show clean-metadata badge', '', 'toggle'],
+  ['folder', 'Folder inside DCIM', '', 'text'],
+  ['Photo'],
+  ['jpegQuality', 'JPEG quality', '', [[80, '80%'], [85, '85%'], [90, '90%'], [95, '95%'], [100, '100%']]],
+  ['mirror', 'Mirror selfies', 'Save front camera shots as you see them.', 'toggle'],
+  ['flashColor', 'Selfie screen flash colour', '', [['#ffffff', 'White'], ['#ffe2b8', 'Warm'], ['#ffd0e0', 'Pink'], ['#d8e8ff', 'Cool']]],
+  ['Video'],
+  ['quality', 'Resolution', 'Uses the nearest one your camera supports.', [['720', '720p'], ['1080', '1080p'], ['2160', '4K']]],
+  ['fps', 'Frame rate', '', [[24, '24'], [30, '30'], [60, '60']]],
+  ['stabilize', 'Video stabilization', 'Where the camera supports it.', 'toggle'],
+  ['audio', 'Record sound', '', 'toggle'],
+  ['bitrate', 'Video bitrate', '', [[0, 'Automatic'], [8000000, '8 Mbps'], [16000000, '16 Mbps'], [40000000, '40 Mbps']]],
+  ['Controls'],
+  ['volume', 'Volume buttons', '', [['shutter', 'Shutter'], ['zoom', 'Zoom'], ['ev', 'Exposure'], ['system', 'Phone volume']]],
+  ['sound', 'Shutter sound', '', 'toggle'],
+  ['keepAwake', 'Keep screen awake', '', 'toggle'],
+  ['maxBrightness', 'Full brightness in viewfinder', '', 'toggle']
+];
+function buildSettings() {
+  const box = $('#rows'); box.textContent = '';
+  for (const [key, label, hint, type] of ROWS) {
+    if (!label) { box.insertAdjacentHTML('beforeend', `<h2 class="text-axo text-xs font-bold uppercase tracking-widest pt-5 pb-1">${key}</h2>`); continue; }
+    const row = document.createElement('label');
+    row.className = 'flex items-center justify-between gap-3 py-3 border-b border-white/10';
+    row.innerHTML = `<span><span class="block text-sm">${label}</span><span class="block text-xs text-neutral-500">${hint}</span></span>`;
+    let input;
+    if (type === 'toggle') { input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!S[key]; input.className = 'w-6 h-6 shrink-0 accent-pink-400'; }
+    else if (type === 'text') { input = document.createElement('input'); input.type = 'text'; input.value = S[key]; input.maxLength = 30; input.className = 'bg-neutral-900 rounded-lg px-3 py-2 w-36 text-sm'; }
+    else {
+      input = document.createElement('select'); input.className = 'bg-neutral-900 rounded-lg px-3 py-2 text-sm';
+      for (const [v, t] of type) input.add(new Option(t, v, false, String(S[key]) === String(v)));
+    }
+    input.onchange = () => {
+      if (type === 'toggle') S[key] = input.checked;
+      else if (type === 'text') S[key] = input.value = input.value.replace(/[^A-Za-z0-9 _-]/g, '').trim() || DEFAULTS[key];
+      else S[key] = typeof DEFAULTS[key] === 'number' ? +input.value : input.value;
+      save();
+    };
+    row.appendChild(input); box.appendChild(row);
+  }
+}
+$('#bSettings').onclick = () => { buildSettings(); show('settings'); };
+$('#emblem').onload = () => { $('#emblem').hidden = false; $('#emblemFallback').style.display = 'none'; };
+if ($('#emblem').complete && $('#emblem').naturalWidth) $('#emblem').onload();
+
+/* ---------- events from Android ---------- */
+cam.addListener('back', () => { if (cancelCountdown() || goBack()) return; if (rec) { if (!rec.saving) cam.controlRecording({ action: 'stop' }); return; } cam.exitApp(); });
+cam.addListener('orient', (e) => { iconTurn = e.icons; applyRotation(); });
+cam.addListener('level', (e) => {
+  if (!S.level || stack.length) return;
+  const off = e.roll - Math.round(e.roll / 90) * 90, el = $('#level');
+  el.style.opacity = e.flat ? '0' : '1';
+  el.style.transform = `rotate(${e.roll}deg)`;
+  el.style.background = Math.abs(off) < 1 ? '#4ade80' : 'rgba(255,255,255,.8)';
+});
+cam.addListener('volume', (e) => {
+  if (S.volume === 'shutter') pressShutter();
+  else if (S.volume === 'zoom') setZoom(zoom * (e.dir > 0 ? 1.15 : 1 / 1.15));
+  else if (S.volume === 'ev') setEv(ev + e.dir);
+});
+cam.addListener('rec', (e) => {
+  const two = (n) => String(n).padStart(2, '0');
+  if (e.state === 'status' && rec) $('#recTime').textContent = `${two(Math.floor(e.seconds / 60))}:${two(e.seconds % 60)}`;
+  if (e.state === 'saving') { if (rec) rec.saving = true; $('#recTime').textContent = 'Saving…'; }
+  if (e.state === 'done' || e.state === 'error') {
+    rec = null; paint(); windowState();
+    if (e.state === 'done') { refreshThumb(e.uri); toast('Video saved', 1500); } else toast(e.message, 5000);
+    cam.setFlash({ flash: S.flash });
+  }
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { openCamera().then(windowState); refreshThumb(); } else cancelCountdown(); });
+let resizeTimer;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(openCamera, 250); });
+
+paint();
+openCamera().then(() => { windowState(); refreshThumb(); });
+</script>
+</body>
+</html>
