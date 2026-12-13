@@ -8,6 +8,166 @@ const CAMERAX = '1.5.1';
 const appId = JSON.parse(readFileSync(join(root, 'capacitor.config.json'), 'utf8')).appId;
 
 export const JAVA = {
+'ProMath.java': String.raw`package com.axolotl.cam;
+
+/** Small calculations for Pro mode. Plain Java so it can be tested off the phone. */
+public final class ProMath {
+    private ProMath() {}
+
+    /** CIE XYZ (Y = 1) of a black body light at the given colour temperature. */
+    public static double[] whitePoint(double t) {
+        t = Math.max(2000, Math.min(12000, t));
+        double x = t <= 4000
+                ? -0.2661239e9 / (t * t * t) - 0.2343589e6 / (t * t) + 0.8776956e3 / t + 0.179910
+                : -3.0258469e9 / (t * t * t) + 2.1070379e6 / (t * t) + 0.2226347e3 / t + 0.240390;
+        double y = t <= 2222 ? -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683
+                : t <= 4000 ? -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867
+                : 3.0817580 * x * x * x - 5.87338670 * x * x + 3.75112997 * x - 0.37001483;
+        return new double[]{x / y, 1, (1 - x - y) / y};
+    }
+
+    /** Temperature of the standard EXIF/DNG reference illuminant codes. */
+    public static double illuminant(int code) {
+        switch (code) {
+            case 1: case 20: return 5503;
+            case 2: return 4200;
+            case 3: return 2850;
+            case 17: return 2856;
+            case 18: return 4874;
+            case 19: return 6774;
+            case 21: return 6504;
+            case 22: return 7504;
+            case 23: return 5003;
+            case 24: return 3200;
+            default: return 5000;
+        }
+    }
+
+    private static double[] apply(double[][] m, double[] v) {
+        double[] out = new double[3];
+        for (int r = 0; r < 3; r++) out[r] = m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2];
+        return out;
+    }
+
+    /**
+     * Red, green and blue gains that make light of temperature t look neutral, from the
+     * sensor's own calibration (the DNG method). The second matrix may be null.
+     */
+    public static float[] gains(double t, double[][] colour1, double[][] cal1, double t1,
+                                double[][] colour2, double[][] cal2, double t2) {
+        double w = 1;
+        if (colour2 != null && t1 != t2) w = Math.max(0, Math.min(1, (1 / t - 1 / t2) / (1 / t1 - 1 / t2)));
+        double[] first = apply(cal1, apply(colour1, whitePoint(t)));
+        double[] n = first;
+        if (colour2 != null) {
+            double[] second = apply(cal2, apply(colour2, whitePoint(t)));
+            n = new double[3];
+            for (int i = 0; i < 3; i++) n[i] = w * first[i] + (1 - w) * second[i];
+        }
+        if (n[0] <= 0 || n[1] <= 0 || n[2] <= 0) return null;
+        double r = n[1] / n[0], b = n[1] / n[2];
+        double low = Math.min(1, Math.min(r, b));
+        return new float[]{(float) (r / low), (float) (1 / low), (float) (b / low)};
+    }
+
+    /** Four 64 bin histograms (red, green, blue, brightness) from RGBA pixels. */
+    public static int[][] histogram(byte[] rgba, int width, int height, int rowStride) {
+        int[][] h = new int[4][64];
+        for (int y = 0; y < height; y += 2) {
+            int row = y * rowStride;
+            for (int x = 0; x < width; x += 2) {
+                int i = row + x * 4;
+                int r = rgba[i] & 255, g = rgba[i + 1] & 255, b = rgba[i + 2] & 255;
+                h[0][r >> 2]++;
+                h[1][g >> 2]++;
+                h[2][b >> 2]++;
+                h[3][((r * 77 + g * 150 + b * 29) >> 8) >> 2]++;
+            }
+        }
+        return h;
+    }
+
+    /** Focus peaking: green wherever neighbouring pixels differ sharply, clear elsewhere. */
+    public static int[] peaking(byte[] rgba, int width, int height, int rowStride, int threshold) {
+        int[] luma = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = y * rowStride + x * 4;
+                luma[y * width + x] = ((rgba[i] & 255) * 77 + (rgba[i + 1] & 255) * 150 + (rgba[i + 2] & 255) * 29) >> 8;
+            }
+        }
+        int[] out = new int[width * height];
+        for (int y = 0; y < height - 1; y++) {
+            for (int x = 0; x < width - 1; x++) {
+                int i = y * width + x;
+                if (Math.abs(luma[i] - luma[i + 1]) + Math.abs(luma[i] - luma[i + width]) > threshold) out[i] = 0xFF39FF6A;
+            }
+        }
+        return out;
+    }
+}
+`,
+
+'Scanner.java': String.raw`package com.axolotl.cam;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.LuminanceSource;
+import com.google.zxing.MultiFormatReader;
+import com.google.zxing.PlanarYUVLuminanceSource;
+import com.google.zxing.ReaderException;
+import com.google.zxing.Result;
+import com.google.zxing.common.HybridBinarizer;
+import java.nio.ByteBuffer;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+
+/** Offline QR and barcode reading with ZXing. Only ever used from the analysis thread. */
+final class Scanner {
+    private final MultiFormatReader reader = new MultiFormatReader();
+    private int frame = 0;
+
+    Scanner() {
+        Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
+        hints.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        hints.put(DecodeHintType.POSSIBLE_FORMATS, EnumSet.allOf(BarcodeFormat.class));
+        reader.setHints(hints);
+    }
+
+    /** Takes the brightness plane of a camera frame. Returns null when nothing is found. */
+    Result read(ByteBuffer plane, int width, int height, int rowStride) {
+        byte[] data = new byte[width * height];
+        for (int y = 0; y < height; y++) {
+            plane.position(y * rowStride);
+            plane.get(data, y * width, width);
+        }
+        frame++;
+        /* Every other frame is turned a quarter so upright barcodes are read too. */
+        if ((frame & 1) == 0) {
+            byte[] turned = new byte[data.length];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) turned[x * height + (height - 1 - y)] = data[y * width + x];
+            }
+            data = turned;
+            int swap = width;
+            width = height;
+            height = swap;
+        }
+        LuminanceSource source = new PlanarYUVLuminanceSource(data, width, height, 0, 0, width, height, false);
+        if (frame % 4 >= 2) source = source.invert();
+        try {
+            return reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(source)));
+        } catch (ReaderException e) {
+            return null;
+        } finally {
+            reader.reset();
+        }
+    }
+}
+`,
+
 'MainActivity.java': String.raw`package com.axolotl.cam;
 
 import android.os.Bundle;
@@ -43,6 +203,16 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraMetadata;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
+import android.hardware.camera2.params.ColorSpaceTransform;
+import android.hardware.camera2.params.RggbChannelVector;
+import android.util.Base64;
+import android.util.Rational;
+import android.util.Size;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -63,6 +233,8 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.camera.camera2.interop.Camera2CameraControl;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.Camera2Interop;
 import androidx.camera.camera2.interop.CaptureRequestOptions;
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
 import androidx.camera.core.AspectRatio;
@@ -70,6 +242,7 @@ import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ExposureState;
 import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
 import androidx.camera.core.ImageProxy;
@@ -80,6 +253,7 @@ import androidx.camera.core.UseCaseGroup;
 import androidx.camera.core.ZoomState;
 import androidx.camera.core.resolutionselector.AspectRatioStrategy;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.video.FallbackStrategy;
 import androidx.camera.video.FileOutputOptions;
@@ -95,6 +269,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -104,6 +279,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.zxing.Result;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -138,6 +314,25 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
     private long lastLevel = 0;
     private boolean front = false;
     private volatile boolean captureKeys = false;
+    private final ExecutorService analysis = Executors.newSingleThreadExecutor();
+    private final Scanner scanner = new Scanner();
+    private volatile boolean scanPaused = false;
+    private volatile boolean wantHistogram = false;
+    private volatile boolean wantPeaking = false;
+    private long lastAssist = 0;
+    private boolean proMode = false;
+    /* manual settings; zero or negative means automatic */
+    private boolean aeLock = false;
+    private int manualIso = 0;
+    private long manualShutter = 0;
+    private float manualFocus = -1;
+    private int awbMode = CameraMetadata.CONTROL_AWB_MODE_AUTO;
+    private int kelvin = 0;
+    /* what the camera is actually doing, from its capture results */
+    private volatile int meteredIso = 0;
+    private volatile long meteredShutter = 0;
+    private volatile ColorSpaceTransform meteredTransform;
+    private long lastMeter = 0;
 
     @Override
     public void load() {
@@ -203,6 +398,7 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
         if (instance == this) instance = null;
         if (sound != null) sound.release();
         worker.shutdown();
+        analysis.shutdown();
         super.handleOnDestroy();
     }
 
@@ -315,15 +511,24 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
         try {
             provider.unbindAll();
             camera = null; imageCapture = null; videoCapture = null;
+            resetManual();
             front = "front".equals(call.getString("facing"));
             CameraSelector selector = front ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
             if (!provider.hasCamera(selector)) { call.reject("This device has no such camera"); return; }
-            boolean video = "video".equals(call.getString("mode"));
+            String mode = call.getString("mode", "photo");
+            boolean video = "video".equals(mode);
+            boolean scan = "scan".equals(mode);
+            proMode = "pro".equals(mode);
+            scanPaused = false;
+            wantHistogram = false;
+            wantPeaking = false;
             int ratio = !video && "4:3".equals(call.getString("capture")) ? AspectRatio.RATIO_4_3 : AspectRatio.RATIO_16_9;
             ResolutionSelector resolution = new ResolutionSelector.Builder()
                     .setAspectRatioStrategy(new AspectRatioStrategy(ratio, AspectRatioStrategy.FALLBACK_RULE_AUTO))
                     .build();
-            Preview preview = new Preview.Builder().setResolutionSelector(resolution).build();
+            Preview.Builder previewBuilder = new Preview.Builder().setResolutionSelector(resolution);
+            if (proMode) watchResults(previewBuilder);
+            Preview preview = previewBuilder.build();
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
             boolean reencode = Boolean.TRUE.equals(call.getBoolean("reencode", false));
             int jpeg = Math.max(80, Math.min(100, call.getInt("jpegQuality", 95)));
@@ -357,19 +562,45 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
                 }
                 videoCapture = vb.build();
             }
+            ImageAnalysis analyser = null;
+            if (scan || proMode) {
+                Size size = scan ? new Size(1280, 960) : new Size(640, 480);
+                ImageAnalysis.Builder ab = new ImageAnalysis.Builder()
+                        .setResolutionSelector(new ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(new AspectRatioStrategy(ratio, AspectRatioStrategy.FALLBACK_RULE_AUTO))
+                                .setResolutionStrategy(new ResolutionStrategy(size,
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                                .build())
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setTargetRotation(Surface.ROTATION_0);
+                if (proMode) ab.setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888);
+                analyser = ab.build();
+                if (scan) analyser.setAnalyzer(analysis, this::scanFrame);
+                else analyser.setAnalyzer(analysis, this::assistFrame);
+            }
+            if (scan) imageCapture = null;
             boolean snapshot = true;
-            UseCaseGroup.Builder group = new UseCaseGroup.Builder().addUseCase(preview).addUseCase(imageCapture);
+            UseCaseGroup.Builder group = new UseCaseGroup.Builder().addUseCase(preview);
+            if (imageCapture != null) group.addUseCase(imageCapture);
             if (videoCapture != null) group.addUseCase(videoCapture);
+            if (analyser != null) group.addUseCase(analyser);
             try {
                 camera = provider.bindToLifecycle(getActivity(), selector, group.build());
             } catch (IllegalArgumentException e) {
-                if (videoCapture == null) throw e;
+                if (videoCapture == null && !(proMode && analyser != null)) throw e;
                 provider.unbindAll();
-                imageCapture = null;
-                snapshot = false;
-                camera = provider.bindToLifecycle(getActivity(), selector,
-                        new UseCaseGroup.Builder().addUseCase(preview).addUseCase(videoCapture).build());
+                UseCaseGroup.Builder smaller = new UseCaseGroup.Builder().addUseCase(preview);
+                if (videoCapture != null) {
+                    imageCapture = null;
+                    snapshot = false;
+                    smaller.addUseCase(videoCapture);
+                } else {
+                    analyser = null;
+                    smaller.addUseCase(imageCapture);
+                }
+                camera = provider.bindToLifecycle(getActivity(), selector, smaller.build());
             }
+            clearInterop();
             applyFlash(call.getString("flash", "off"));
             JSObject o = new JSObject();
             ZoomState z = camera.getCameraInfo().getZoomState().getValue();
@@ -383,6 +614,8 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
             o.put("snapshot", snapshot);
             o.put("stabilized", stabilized);
             o.put("note", fpsNote);
+            o.put("analysis", analyser != null);
+            if (proMode) o.put("pro", proLimits());
             call.resolve(o);
         } catch (Exception e) {
             call.reject("This camera cannot use those settings: " + e.getMessage());
@@ -455,11 +688,259 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
         });
     }
 
+    /* ---------- manual controls ---------- */
+
+    private void resetManual() {
+        aeLock = false; manualIso = 0; manualShutter = 0; manualFocus = -1; kelvin = 0;
+        awbMode = CameraMetadata.CONTROL_AWB_MODE_AUTO;
+        meteredIso = 0; meteredShutter = 0; meteredTransform = null;
+    }
+
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
-    private void exposureLock(boolean on) {
+    private <T> T trait(CameraCharacteristics.Key<T> key) {
+        return Camera2CameraInfo.from(camera.getCameraInfo()).getCameraCharacteristic(key);
+    }
+
+    private boolean capability(int wanted) {
+        int[] all = trait(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+        if (all != null) for (int c : all) if (c == wanted) return true;
+        return false;
+    }
+
+    private boolean canSetKelvin() {
+        return capability(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING)
+                && trait(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1) != null
+                && trait(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1) != null;
+    }
+
+    private JSObject proLimits() {
+        JSObject o = new JSObject();
+        Range<Integer> iso = trait(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+        Range<Long> time = trait(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+        boolean manual = capability(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) && iso != null && time != null;
+        o.put("manual", manual);
+        if (manual) {
+            o.put("isoMin", iso.getLower().intValue());
+            o.put("isoMax", iso.getUpper().intValue());
+            o.put("shutterMin", time.getLower().longValue());
+            o.put("shutterMax", time.getUpper().longValue());
+        }
+        Float near = trait(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        o.put("focusMax", near != null ? near.doubleValue() : 0);
+        JSArray modes = new JSArray();
+        int[] awb = trait(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
+        if (awb != null) for (int m : awb) modes.put(m);
+        o.put("awb", modes);
+        o.put("kelvin", canSetKelvin());
+        return o;
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void watchResults(Preview.Builder builder) {
+        new Camera2Interop.Extender<>(builder).setSessionCaptureCallback(new CameraCaptureSession.CaptureCallback() {
+            @Override
+            public void onCaptureCompleted(@NonNull CameraCaptureSession session,
+                    @NonNull android.hardware.camera2.CaptureRequest request, @NonNull TotalCaptureResult result) {
+                Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
+                Long time = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+                ColorSpaceTransform transform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM);
+                if (iso != null) meteredIso = iso;
+                if (time != null) meteredShutter = time;
+                if (transform != null) {
+                    boolean first = meteredTransform == null;
+                    meteredTransform = transform;
+                    /* a Kelvin value chosen before the first frame can be applied now */
+                    if (first && kelvin > 0) getActivity().runOnUiThread(() -> applyInterop());
+                }
+                long now = SystemClock.elapsedRealtime();
+                if (now - lastMeter > 400) {
+                    lastMeter = now;
+                    JSObject o = new JSObject();
+                    o.put("iso", meteredIso);
+                    o.put("shutter", meteredShutter);
+                    notifyListeners("meter", o);
+                }
+            }
+        });
+    }
+
+    private static double[][] matrix3(ColorSpaceTransform t) {
+        double[][] m = new double[3][3];
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                Rational r = t == null ? null : t.getElement(col, row);
+                m[row][col] = r == null ? (row == col ? 1 : 0) : r.doubleValue();
+            }
+        }
+        return m;
+    }
+
+    private float[] kelvinGains(int t) {
+        ColorSpaceTransform first = trait(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1);
+        ColorSpaceTransform second = trait(CameraCharacteristics.SENSOR_COLOR_TRANSFORM2);
+        Integer light1 = trait(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1);
+        Byte light2 = trait(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2);
+        if (first == null || light1 == null) return null;
+        boolean two = second != null && light2 != null;
+        return ProMath.gains(t,
+                matrix3(first), matrix3(trait(CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM1)), ProMath.illuminant(light1),
+                two ? matrix3(second) : null,
+                two ? matrix3(trait(CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM2)) : null,
+                two ? ProMath.illuminant(light2 & 255) : 0);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void clearInterop() {
+        if (camera != null) Camera2CameraControl.from(camera.getCameraControl()).clearCaptureRequestOptions();
+    }
+
+    /** Sends every override at once, because each call replaces the previous set. */
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void applyInterop() {
         if (camera == null) return;
-        Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(
-                new CaptureRequestOptions.Builder().setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, on).build());
+        CaptureRequestOptions.Builder b = new CaptureRequestOptions.Builder();
+        if (manualIso > 0 && manualShutter > 0) {
+            b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+            b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, manualIso);
+            b.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, manualShutter);
+            b.setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, Math.max(manualShutter, 33333333L));
+        } else if (aeLock) {
+            b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true);
+        }
+        if (manualFocus >= 0) {
+            b.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF);
+            b.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, manualFocus);
+        }
+        float[] gains = kelvin > 0 && meteredTransform != null ? kelvinGains(kelvin) : null;
+        if (gains != null) {
+            b.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_OFF);
+            b.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_MODE, CameraMetadata.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX);
+            b.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_TRANSFORM, meteredTransform);
+            b.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_GAINS,
+                    new RggbChannelVector(gains[0], gains[1], gains[1], gains[2]));
+        } else if (awbMode != CameraMetadata.CONTROL_AWB_MODE_AUTO) {
+            b.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, awbMode);
+        }
+        Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(b.build());
+    }
+
+    /** Takes the whole Pro state and answers with the values actually in use. */
+    @PluginMethod
+    public void setPro(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (camera == null || !proMode) { call.reject("Pro mode is not ready"); return; }
+            try {
+                JSObject limits = proLimits();
+                int iso = (int) call.getData().optDouble("iso", 0);
+                long shutter = (long) call.getData().optDouble("shutter", 0);
+                if (limits.optBoolean("manual") && (iso > 0 || shutter > 0)) {
+                    if (iso <= 0) iso = meteredIso > 0 ? meteredIso : 100;
+                    if (shutter <= 0) shutter = meteredShutter > 0 ? meteredShutter : 16666667L;
+                    manualIso = Math.max(limits.optInt("isoMin"), Math.min(limits.optInt("isoMax"), iso));
+                    manualShutter = Math.max(limits.optLong("shutterMin"), Math.min(limits.optLong("shutterMax"), shutter));
+                } else {
+                    manualIso = 0;
+                    manualShutter = 0;
+                }
+                float focus = (float) call.getData().optDouble("focus", -1);
+                float near = (float) limits.optDouble("focusMax", 0);
+                manualFocus = focus >= 0 && near > 0 ? Math.min(focus, near) : -1;
+                awbMode = call.getData().optInt("awb", CameraMetadata.CONTROL_AWB_MODE_AUTO);
+                kelvin = limits.optBoolean("kelvin") ? call.getData().optInt("kelvin", 0) : 0;
+                applyInterop();
+                JSObject o = new JSObject();
+                o.put("iso", manualIso);
+                o.put("shutter", manualShutter);
+                call.resolve(o);
+            } catch (Exception e) {
+                call.reject("This camera refused that setting: " + e.getMessage());
+            }
+        });
+    }
+
+    /* ---------- live analysis: histogram, focus peaking, scanner ---------- */
+
+    private void scanFrame(ImageProxy image) {
+        try {
+            if (scanPaused) return;
+            ImageProxy.PlaneProxy plane = image.getPlanes()[0];
+            Result found = scanner.read(plane.getBuffer(), image.getWidth(), image.getHeight(), plane.getRowStride());
+            if (found != null && found.getText() != null) {
+                scanPaused = true;
+                JSObject o = new JSObject();
+                o.put("text", found.getText());
+                o.put("format", found.getBarcodeFormat().toString());
+                notifyListeners("code", o);
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("AxCam", "Scan frame skipped", e);
+        } finally {
+            image.close();
+        }
+    }
+
+    private void assistFrame(ImageProxy image) {
+        try {
+            long now = SystemClock.elapsedRealtime();
+            if ((!wantHistogram && !wantPeaking) || now - lastAssist < 160) return;
+            lastAssist = now;
+            ImageProxy.PlaneProxy plane = image.getPlanes()[0];
+            ByteBuffer buf = plane.getBuffer();
+            byte[] rgba = new byte[buf.remaining()];
+            buf.get(rgba);
+            int w = image.getWidth(), h = image.getHeight(), stride = plane.getRowStride();
+            if (wantHistogram) {
+                int[][] bins = ProMath.histogram(rgba, w, h, stride);
+                String[] names = {"r", "g", "b", "l"};
+                JSObject o = new JSObject();
+                for (int c = 0; c < 4; c++) {
+                    JSArray a = new JSArray();
+                    for (int v : bins[c]) a.put(v);
+                    o.put(names[c], a);
+                }
+                notifyListeners("histogram", o);
+            }
+            if (wantPeaking) {
+                Bitmap edges = Bitmap.createBitmap(ProMath.peaking(rgba, w, h, stride, 44), w, h, Bitmap.Config.ARGB_8888);
+                Matrix m = new Matrix();
+                m.postRotate(image.getImageInfo().getRotationDegrees());
+                if (front) m.postScale(-1, 1);
+                Bitmap upright = Bitmap.createBitmap(edges, 0, 0, w, h, m, false);
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                upright.compress(Bitmap.CompressFormat.PNG, 100, png);
+                JSObject o = new JSObject();
+                o.put("data", "data:image/png;base64," + Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP));
+                notifyListeners("peaking", o);
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("AxCam", "Assist frame skipped", e);
+        } finally {
+            image.close();
+        }
+    }
+
+    @PluginMethod
+    public void setAssist(PluginCall call) {
+        wantHistogram = Boolean.TRUE.equals(call.getBoolean("histogram", false));
+        wantPeaking = Boolean.TRUE.equals(call.getBoolean("peaking", false));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void resumeScan(PluginCall call) {
+        scanPaused = false;
+        call.resolve();
+    }
+
+    /** Copies scanned text. Nothing is ever opened automatically. */
+    @PluginMethod
+    public void copy(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            android.content.ClipboardManager board =
+                    (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            board.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", call.getString("text", "")));
+            call.resolve();
+        });
     }
 
     /** x and y are 0 to 1 within the preview. lock holds focus and exposure. */
@@ -468,13 +949,14 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
         getActivity().runOnUiThread(() -> {
             if (camera == null || previewView == null) { call.resolve(); return; }
             boolean lock = Boolean.TRUE.equals(call.getBoolean("lock", false));
-            exposureLock(false);
+            aeLock = false;
+            applyInterop();
             MeteringPoint point = previewView.getMeteringPointFactory().createPoint(
                     call.getFloat("x", 0.5f) * previewView.getWidth(), call.getFloat("y", 0.5f) * previewView.getHeight());
             FocusMeteringAction.Builder b = new FocusMeteringAction.Builder(point);
             if (lock) b.disableAutoCancel(); else b.setAutoCancelDuration(4, TimeUnit.SECONDS);
             ListenableFuture<?> done = camera.getCameraControl().startFocusAndMetering(b.build());
-            if (lock) done.addListener(() -> exposureLock(true), ContextCompat.getMainExecutor(getContext()));
+            if (lock) done.addListener(() -> { aeLock = true; applyInterop(); }, ContextCompat.getMainExecutor(getContext()));
             call.resolve();
         });
     }
@@ -482,7 +964,7 @@ public class AxCamPlugin extends Plugin implements SensorEventListener {
     @PluginMethod
     public void unlockFocus(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            if (camera != null) { exposureLock(false); camera.getCameraControl().cancelFocusAndMetering(); }
+            if (camera != null) { aeLock = false; applyInterop(); camera.getCameraControl().cancelFocusAndMetering(); }
             call.resolve();
         });
     }
@@ -1610,6 +2092,7 @@ export function patchGradle(gradle) {
   const deps = ['camera-core', 'camera-camera2', 'camera-lifecycle', 'camera-video', 'camera-view']
     .map((a) => `    implementation "androidx.camera:${a}:${CAMERAX}"`);
   deps.push('    implementation "androidx.annotation:annotation-experimental:1.4.1"');
+  deps.push('    implementation "com.google.zxing:core:3.5.3"');
   const b = block(gradle, '// axolotl:dependencies', '// /axolotl:dependencies', `dependencies {\n${deps.join('\n')}\n}`);
   return b.text.replace(/\n*$/, '\n\n') + b.wrapped;
 }

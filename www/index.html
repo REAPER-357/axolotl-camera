@@ -14,6 +14,7 @@
   .rot{transition:transform .25s}
   .screen{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;z-index:20}
   .chip{border-radius:999px;padding:6px 12px;font-size:12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.18);white-space:nowrap}
+  #proTabs .chip{padding:5px 2px}
   .chip.on{background:#ff8fb3;color:#14060b;border-color:#ff8fb3}
   .noscroll::-webkit-scrollbar{display:none}
   [hidden]{display:none!important}
@@ -49,6 +50,8 @@
   <div id="stage" class="absolute overflow-hidden" style="touch-action:none">
     <svg id="grid" class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 100"></svg>
     <div id="level" class="absolute left-1/2 top-1/2 w-40 -ml-20 h-0.5 bg-white/80 pointer-events-none" hidden></div>
+    <img id="peak" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none" hidden>
+    <div id="scanFrame" class="absolute left-1/2 top-1/2 w-56 h-56 -ml-28 -mt-28 border-2 border-axo rounded-3xl pointer-events-none" hidden></div>
     <div id="reticle" class="absolute w-20 h-20 -ml-10 -mt-10 border-2 border-axo rounded-full pointer-events-none" hidden></div>
     <div id="countdown" class="absolute inset-0 flex items-center justify-center text-8xl font-light pointer-events-none" style="text-shadow:0 0 16px #000" hidden></div>
     <div id="shade" class="absolute inset-0 bg-black pointer-events-none opacity-0 transition-opacity"></div>
@@ -63,6 +66,8 @@
     <button id="bSettings" class="rot p-2" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
   </header>
 
+  <canvas id="hist" width="192" height="80" class="absolute right-3 rounded-lg bg-black/60 pointer-events-none" style="top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 64px)" aria-label="Histogram" hidden></canvas>
+
   <footer id="deck" class="sb absolute bottom-0 inset-x-0 flex flex-col gap-2 pt-2 bg-gradient-to-t from-black/80 to-transparent">
     <div id="recBar" class="flex justify-center items-center gap-3" hidden>
       <span id="recTime" class="chip" style="color:#ff6b6b">00:00</span>
@@ -70,15 +75,34 @@
       <button id="bPause" class="chip" aria-label="Pause"><svg class="ic"><use href="#i-pause"/></svg></button>
       <button id="bSnap" class="chip" aria-label="Take photo"><svg class="ic"><use href="#i-camera"/></svg></button>
     </div>
+    <div id="proPanel" class="mx-2 rounded-2xl bg-black/65 p-2 flex flex-col gap-2" hidden>
+      <div id="proControl" class="flex flex-col gap-1">
+        <div class="flex justify-between items-center gap-2"><span id="proValue" class="text-sm"></span><button id="proAuto" class="chip">Auto</button></div>
+        <div id="proPresets" class="noscroll flex gap-2 overflow-x-auto"></div>
+        <input id="proSlider" type="range" class="w-full accent-pink-400" aria-label="Manual value">
+      </div>
+      <div id="proTabs" class="grid grid-cols-4 gap-1">
+        <button class="chip" data-pro="iso">ISO</button>
+        <button class="chip" data-pro="shutter">Shutter</button>
+        <button class="chip" data-pro="focus">Focus</button>
+        <button class="chip" data-pro="wb">WB</button>
+        <button class="chip" data-pro="ev">EV</button>
+        <button class="chip" id="bHist">Histo</button>
+        <button class="chip" id="bPeak">Peak</button>
+      </div>
+    </div>
+    <div id="scanHint" class="self-center chip" hidden>Point at a QR code or barcode</div>
     <div class="flex justify-center items-center gap-2">
       <div id="zooms" class="flex gap-2"></div>
       <button id="bFilters" class="chip rot" aria-label="Filters"><svg class="ic" style="width:18px;height:18px"><use href="#i-filter"/></svg></button>
       <button id="bQuality" class="chip" hidden></button>
     </div>
     <div id="filters" class="noscroll flex gap-2 overflow-x-auto px-3" hidden></div>
-    <nav id="modes" class="flex justify-center gap-8 text-sm font-semibold tracking-widest">
+    <nav id="modes" class="flex justify-center gap-7 text-sm font-semibold tracking-widest">
       <button data-mode="photo" class="py-1">PHOTO</button>
+      <button data-mode="pro" class="py-1">PRO</button>
       <button data-mode="video" class="py-1">VIDEO</button>
+      <button data-mode="scan" class="py-1">SCAN</button>
     </nav>
     <div class="flex justify-around items-center">
       <button id="bGallery" class="rot w-14 h-14 rounded-xl border border-white/30 bg-neutral-900 overflow-hidden flex items-center justify-center" aria-label="Gallery"><svg class="ic"><use href="#i-image"/></svg><img alt="" class="w-full h-full object-cover" hidden></button>
@@ -119,6 +143,17 @@
   <div id="tags" class="sb flex-1 overflow-y-auto px-4 select-text"></div>
 </section>
 
+<!-- ===== Scan result ===== -->
+<section id="scanResult" class="screen" hidden>
+  <div class="st flex items-center gap-2 px-2 pb-2"><button class="p-2" data-back><svg class="ic"><use href="#i-back"/></svg></button><h1 class="text-lg font-semibold">Scanned code</h1></div>
+  <div class="flex-1 overflow-y-auto px-4">
+    <div id="codeFormat" class="text-xs text-neutral-400 pb-2"></div>
+    <div id="codeText" class="select-text break-all whitespace-pre-wrap rounded-xl bg-neutral-900 p-4 text-sm"></div>
+    <p class="text-xs text-neutral-500 py-3">Shown as plain text. Nothing is opened automatically.</p>
+  </div>
+  <div class="sb flex justify-center gap-3 pt-2"><button id="bCopy" class="chip on" style="padding:12px 28px">Copy</button><button class="chip" style="padding:12px 28px" data-back>Scan again</button></div>
+</section>
+
 <!-- ===== Settings ===== -->
 <section id="settings" class="screen" hidden>
   <div class="st flex items-center gap-2 px-2 pb-2"><button class="p-2" data-back><svg class="ic"><use href="#i-back"/></svg></button><h1 class="text-lg font-semibold">Settings</h1></div>
@@ -140,12 +175,16 @@
 'use strict';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+const MODES = ['photo', 'pro', 'video', 'scan'];
+const still = () => S.mode === 'photo' || S.mode === 'pro';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const native = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AxCam;
 // In a desktop browser there is no camera plugin: this stand-in only lets the screens be previewed.
 const cam = native || new Proxy({}, { get: (_, name) => async () => (
   name === 'permissions' ? { granted: true } :
-  name === 'open' ? { minZoom: 0.6, maxZoom: 8, evMin: -12, evMax: 12, evStep: 1 / 6, snapshot: true } :
+  name === 'open' ? { minZoom: 0.6, maxZoom: 8, evMin: -12, evMax: 12, evStep: 1 / 6, snapshot: true, analysis: true,
+    pro: { manual: true, isoMin: 50, isoMax: 6400, shutterMin: 100000, shutterMax: 4e9, focusMax: 10, awb: [1, 2, 3, 5, 6, 8], kelvin: true } } :
+  name === 'setPro' ? { iso: 100, shutter: 16666667 } :
   name === 'list' ? { items: [] } :
   name === 'addListener' ? {} : {}) });
 
@@ -200,7 +239,7 @@ const message = (e) => (e && e.message) || String(e);
 function layout() {
   const vw = innerWidth, vh = innerHeight;
   const top = $('header').offsetHeight || 56;
-  const wanted = S.mode === 'video' ? '16:9' : S.aspect;
+  const wanted = S.mode === 'video' ? '16:9' : S.mode === 'scan' ? '4:3' : S.aspect;
   let w = vw, h;
   if (wanted === 'full') h = vh;
   else h = vw * (wanted === '1:1' ? 1 : wanted === '4:3' ? 4 / 3 : 16 / 9);
@@ -221,13 +260,16 @@ function openCamera() {
       if (S.mode === 'video' && S.audio) await cam.permissions({ name: 'mic' });
       const rect = layout();
       info = await cam.open({
-        rect, facing: S.facing, mode: S.mode, capture: S.aspect === '4:3' || S.aspect === '1:1' ? '4:3' : '16:9',
+        rect, facing: S.facing, mode: S.mode, capture: S.mode === 'scan' || S.aspect === '4:3' || S.aspect === '1:1' ? '4:3' : '16:9',
         filter: matrix(), flash: S.flash, quality: S.quality, fps: S.fps, stabilize: S.stabilize,
         bitrate: S.bitrate, mirror: S.mirror, reencode: S.reencode, jpegQuality: S.jpegQuality
       });
-      zoom = 1; ev = 0; locked = false; $('#reticle').hidden = true; $('#blocked').hidden = true;
+      zoom = 1; ev = S.mode === 'pro' && proFacing === S.facing ? ev : 0; locked = false; $('#reticle').hidden = true; $('#blocked').hidden = true;
       if (info.note) toast(info.note);
+      meter = null; $('#peak').hidden = true; clearHistogram();
+      if (proFacing !== S.facing) { resetPro(); proFacing = S.facing; }
       paint();
+      if (S.mode === 'pro') { await sendPro(); if (ev) await cam.setExposure({ index: ev }); await sendAssist(); }
     } catch (e) { toast(message(e), 5000); }
   });
   return opening;
@@ -250,6 +292,7 @@ function paint() {
   $('#bTimer span').textContent = S.timer ? S.timer + 's' : '';
   $('#bTimer').classList.toggle('text-axo', S.timer > 0);
   $('#bRatio span').textContent = S.mode === 'video' ? '16:9' : S.aspect.toUpperCase();
+  for (const el of ['#bTimer', '#bRatio']) $(el).style.visibility = S.mode === 'scan' ? 'hidden' : '';
   $('#bGrid').classList.toggle('text-axo', S.grid !== 'off');
   $('#bLevel').classList.toggle('text-axo', S.level);
   $('#level').hidden = !S.level;
@@ -262,7 +305,9 @@ function paint() {
   if (S.mode !== 'photo') $('#filters').hidden = true;
   $('#bQuality').hidden = S.mode !== 'video';
   $('#bQuality').textContent = `${S.quality === '2160' ? '4K' : S.quality + 'p'} · ${S.fps}`;
-  paintZoom(); paintRec();
+  $('#scanFrame').hidden = $('#scanHint').hidden = S.mode !== 'scan';
+  $('#shutter').style.visibility = S.mode === 'scan' ? 'hidden' : '';
+  paintZoom(); paintRec(); paintPro();
   $$('#filters button').forEach((b) => b.classList.toggle('on', b.dataset.f === S.filter));
 }
 function paintZoom() {
@@ -278,6 +323,7 @@ function paintRec() {
   dot.style.transform = rec ? 'scale(.5)' : 'none';
   dot.style.borderRadius = rec ? '10px' : '999px';
   for (const el of ['#modes', '#bFlip', '#bGallery', 'header', '#bQuality']) $(el).style.visibility = rec ? 'hidden' : '';
+  for (const el of ['#bTimer', '#bRatio']) if (!rec && S.mode === 'scan') $(el).style.visibility = 'hidden';
   if (!rec) return;
   $('#bMute use').setAttribute('href', rec.muted ? '#i-micoff' : '#i-mic');
   $('#bMute').hidden = !rec.audio;
@@ -332,7 +378,8 @@ function cancelCountdown() { if (!counting) return false; counting = 0; $('#coun
 
 async function pressShutter() {
   if (cancelCountdown()) return;
-  if (S.mode === 'photo') { if (await countdown()) takePhoto(); return; }
+  if (S.mode === 'scan') return;
+  if (still()) { if (await countdown()) takePhoto(); return; }
   if (rec) { if (!rec.saving) await cam.controlRecording({ action: 'stop' }); return; }
   if (busy || !(await countdown())) return;
   busy = true;
@@ -352,7 +399,7 @@ let holdTimer = null, bursting = false, held = false;
 const shutter = $('#shutter');
 shutter.addEventListener('pointerdown', (e) => {
   shutter.setPointerCapture(e.pointerId); held = true; bursting = false;
-  if (S.mode === 'photo' && !S.timer) holdTimer = setTimeout(async () => {
+  if (still() && !S.timer) holdTimer = setTimeout(async () => {
     bursting = true;
     let n = 0;
     while (held && n < 20) { if (!(await takePhoto())) break; n++; $('#countdown').textContent = n; $('#countdown').hidden = false; }
@@ -369,7 +416,8 @@ $('#bSnap').onclick = () => takePhoto();
 /* ---------- controls ---------- */
 const cycle = (list, value) => list[(list.indexOf(value) + 1) % list.length];
 $('#bFlash').onclick = () => {
-  S.flash = cycle(S.mode === 'video' ? ['off', 'torch'] : ['off', 'auto', 'on', 'torch'], S.flash);
+  S.flash = cycle(still() ? ['off', 'auto', 'on', 'torch'] : ['off', 'torch'], S.flash);
+  if (S.mode === 'pro' && pro.iso && (S.flash === 'auto' || S.flash === 'on')) toast('The flash may not fire while ISO and shutter are manual.', 3500);
   save(); paint(); cam.setFlash({ flash: S.flash });
 };
 $('#bTimer').onclick = () => { S.timer = cycle([0, 3, 5, 10], S.timer); save(); paint(); };
@@ -388,9 +436,8 @@ $('#bQuality').onclick = () => {
 function setMode(mode) {
   if (rec || mode === S.mode) return;
   cancelCountdown();
-  S.mode = mode;
-  if (mode === 'video' && S.flash !== 'torch') S.flash = 'off';
-  if (mode === 'photo' && S.flash === 'torch') S.flash = 'off';
+  if (!(still() && (mode === 'photo' || mode === 'pro'))) S.flash = 'off';
+  S.mode = mode; ev = 0; resetPro();
   save(); paint(); openCamera();
 }
 $$('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
@@ -410,6 +457,7 @@ function setEv(index) {
   index = Math.max(info.evMin, Math.min(info.evMax, Math.round(index)));
   if (index === ev) return;
   ev = index; cam.setExposure({ index });
+  if (S.mode === 'pro' && proTab === 'ev') paintPro();
   clearTimeout(evShown);
   evShown = setTimeout(() => toast(`Exposure ${ev * info.evStep >= 0 ? '+' : ''}${(ev * info.evStep).toFixed(1)} EV`, 900), 60);
 }
@@ -420,6 +468,7 @@ let g = null, reticleTimer;
 function focusAt(x, y, lock) {
   const r = stage.getBoundingClientRect(), ret = $('#reticle');
   locked = lock;
+  if (S.mode === 'pro' && pro.focus >= 0) { pro.focus = -1; sendPro(); paintPro(); }
   Object.assign(ret.style, { left: (x - r.left) + 'px', top: (y - r.top) + 'px', borderStyle: lock ? 'dashed' : 'solid' });
   ret.hidden = false; clearTimeout(reticleTimer);
   if (!lock) reticleTimer = setTimeout(() => { ret.hidden = true; }, 1600);
@@ -457,12 +506,143 @@ function endPointer(e) {
     if (!g.kind) {
       if (locked) { locked = false; $('#reticle').hidden = true; cam.unlockFocus(); toast('Unlocked', 900); }
       else focusAt(g.x, g.y, false);
-    } else if (g.kind === 'mode' && Math.abs(e.clientX - g.x) > 70) setMode(e.clientX < g.x ? 'video' : 'photo');
+    } else if (g.kind === 'mode' && Math.abs(e.clientX - g.x) > 70) {
+      const next = MODES[MODES.indexOf(S.mode) + (e.clientX < g.x ? 1 : -1)];
+      if (next) setMode(next);
+    }
   }
   g = null;
 }
 stage.addEventListener('pointerup', endPointer);
 stage.addEventListener('pointercancel', endPointer);
+
+/* ---------- Pro mode ---------- */
+let pro, proTab = 'iso', proFacing = S.facing, meter = null, assist = { histogram: false, peaking: false };
+function resetPro() { pro = { iso: 0, shutter: 0, focus: -1, awb: 1, kelvin: 0 }; ev = 0; }
+resetPro();
+const WB = { 1: 'Auto', 2: 'Incandescent', 3: 'Fluorescent', 4: 'Warm fluor.', 5: 'Daylight', 6: 'Cloudy', 7: 'Twilight', 8: 'Shade' };
+const toLog = (v, lo, hi) => Math.round(1000 * Math.log(v / lo) / Math.log(hi / lo));
+const fromLog = (p, lo, hi) => lo * Math.pow(hi / lo, p / 1000);
+const shutterText = (ns) => (ns >= 4e8 ? (ns / 1e9).toFixed(1) + ' s' : '1/' + Math.round(1e9 / ns) + ' s');
+
+function paintPro() {
+  const shown = S.mode === 'pro';
+  $('#proPanel').hidden = !shown;
+  $('#hist').hidden = !(shown && assist.histogram);
+  if (!shown || !assist.peaking) $('#peak').hidden = true;
+  if (!shown) return;
+  const limits = info.pro || {};
+  $$('[data-pro]').forEach((b) => b.classList.toggle('on', b.dataset.pro === proTab));
+  $('#bHist').classList.toggle('on', assist.histogram);
+  $('#bPeak').classList.toggle('on', assist.peaking);
+  $('#bHist').hidden = $('#bPeak').hidden = info.analysis === false;
+  const slider = $('#proSlider'), presets = $('#proPresets');
+  let text = '', usable = true, min = 0, max = 1000, at = 0;
+  presets.textContent = '';
+  if (proTab === 'iso' || proTab === 'shutter') {
+    usable = !!limits.manual;
+    if (!usable) text = 'This camera does not allow manual ISO or shutter.';
+    else if (proTab === 'iso') {
+      const v = pro.iso || (meter && meter.iso) || limits.isoMin;
+      text = `ISO ${v}${pro.iso ? '' : ' (auto)'}`; at = toLog(v, limits.isoMin, limits.isoMax);
+    } else {
+      const v = pro.shutter || (meter && meter.shutter) || 16666667;
+      text = `Shutter ${shutterText(v)}${pro.shutter ? '' : ' (auto)'}`; at = toLog(v, limits.shutterMin, limits.shutterMax);
+    }
+  } else if (proTab === 'focus') {
+    usable = limits.focusMax > 0;
+    const d = Math.max(0, pro.focus);
+    text = !usable ? 'This lens has fixed focus.' : pro.focus < 0 ? 'Autofocus' : d < .05 ? 'Focus ∞' : `Focus about ${(1 / d).toFixed(d > 1 ? 2 : 1)} m`;
+    at = usable ? Math.round(1000 * d / limits.focusMax) : 0;
+  } else if (proTab === 'wb') {
+    text = pro.kelvin ? `White balance ${pro.kelvin} K` : `White balance: ${WB[pro.awb] || 'Auto'}`;
+    usable = !!limits.kelvin; min = 2500; max = 9000; at = pro.kelvin || 5500;
+    for (const m of limits.awb || []) {
+      if (!WB[m]) continue;
+      const b = document.createElement('button');
+      b.className = 'chip' + (!pro.kelvin && pro.awb === m ? ' on' : ''); b.textContent = WB[m];
+      b.onclick = () => { pro.awb = m; pro.kelvin = 0; sendPro(); paintPro(); };
+      presets.appendChild(b);
+    }
+  } else {
+    usable = !pro.iso && info.evMax > info.evMin;
+    text = pro.iso ? 'EV works only with automatic exposure.' : `Exposure compensation ${ev * info.evStep >= 0 ? '+' : ''}${(ev * info.evStep).toFixed(1)} EV`;
+    min = info.evMin; max = info.evMax; at = ev;
+  }
+  $('#proValue').textContent = text;
+  presets.hidden = proTab !== 'wb';
+  slider.hidden = !usable;
+  slider.min = min; slider.max = max; slider.step = proTab === 'wb' ? 100 : 1; slider.value = at;
+}
+let proSending = false, proAgain = false;
+async function sendPro() {
+  if (proSending) { proAgain = true; return; }
+  proSending = true;
+  try {
+    do {
+      proAgain = false;
+      if (S.mode !== 'pro') break;
+      const sent = { ...pro };
+      const used = await cam.setPro(sent);
+      if (used && pro.iso === sent.iso && pro.shutter === sent.shutter) { pro.iso = used.iso || 0; pro.shutter = used.shutter || 0; }
+    } while (proAgain);
+  } catch (e) { toast(message(e)); }
+  finally { proSending = false; paintProValueOnly(); }
+}
+let sliding = false;
+const paintProValueOnly = () => { if (!sliding) paintPro(); };
+$('#proSlider').addEventListener('input', () => {
+  const v = +$('#proSlider').value, limits = info.pro || {};
+  sliding = true;
+  if (proTab === 'ev') { setEv(v); }
+  else {
+    if (proTab === 'iso') { pro.iso = Math.round(fromLog(v, limits.isoMin, limits.isoMax)); pro.shutter = pro.shutter || (meter && meter.shutter) || 0; }
+    if (proTab === 'shutter') { pro.shutter = Math.round(fromLog(v, limits.shutterMin, limits.shutterMax)); pro.iso = pro.iso || (meter && meter.iso) || 0; }
+    if (proTab === 'focus') pro.focus = limits.focusMax * v / 1000;
+    if (proTab === 'wb') pro.kelvin = v;
+    sendPro();
+  }
+  const keep = $('#proSlider').value;
+  paintPro(); $('#proSlider').value = keep;
+});
+$('#proSlider').addEventListener('change', () => { sliding = false; paintPro(); });
+$('#proAuto').onclick = () => {
+  if (proTab === 'iso' || proTab === 'shutter') { pro.iso = 0; pro.shutter = 0; }
+  if (proTab === 'focus') pro.focus = -1;
+  if (proTab === 'wb') { pro.awb = 1; pro.kelvin = 0; }
+  if (proTab === 'ev') setEv(0);
+  sliding = false; sendPro(); paintPro();
+};
+$$('[data-pro]').forEach((b) => { b.onclick = () => { proTab = b.dataset.pro; sliding = false; paintPro(); }; });
+const sendAssist = () => cam.setAssist(assist);
+$('#bHist').onclick = () => { assist.histogram = !assist.histogram; clearHistogram(); paintPro(); sendAssist(); };
+$('#bPeak').onclick = () => { assist.peaking = !assist.peaking; paintPro(); sendAssist(); if (assist.peaking) toast('Sharp edges glow green.', 1500); };
+function clearHistogram() { $('#hist').getContext('2d').clearRect(0, 0, 192, 80); }
+function drawHistogram(h) {
+  const c = $('#hist').getContext('2d');
+  clearHistogram();
+  const top = Math.max(1, ...h.l.slice(1, 63), ...h.r.slice(1, 63), ...h.g.slice(1, 63), ...h.b.slice(1, 63));
+  c.globalCompositeOperation = 'lighter';
+  for (const [key, colour] of [['l', 'rgba(255,255,255,.35)'], ['r', 'rgba(255,60,60,.5)'], ['g', 'rgba(60,255,90,.45)'], ['b', 'rgba(70,120,255,.55)']]) {
+    c.fillStyle = colour; c.beginPath(); c.moveTo(0, 80);
+    h[key].forEach((v, i) => c.lineTo(i * 192 / 63, 80 - Math.min(1, v / top) * 76));
+    c.lineTo(192, 80); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- scanner ---------- */
+let code = '';
+function showCode(e) {
+  if (S.mode !== 'scan' || stack.length) return;
+  code = e.text;
+  $('#codeFormat').textContent = String(e.format || '').replace(/_/g, ' ');
+  $('#codeText').textContent = code;
+  show('scanResult');
+}
+$('#bCopy').onclick = async () => {
+  try { await cam.copy({ text: code }); toast('Copied', 1200); } catch (e) { toast(message(e)); }
+};
 
 /* ---------- screens ---------- */
 function show(id) {
@@ -477,6 +657,7 @@ function goBack() {
     $('#cam').style.visibility = '';
     windowState();
     if (id === 'settings') { paint(); openCamera(); }
+    if (S.mode === 'scan') cam.resumeScan();
   }
   return true;
 }
@@ -550,7 +731,11 @@ $('#vInspect').onclick = async () => {
     for (const t of tags) {
       const row = add('py-2 border-b border-white/10', '');
       const name = document.createElement('div'); name.className = 'text-xs ' + (t.allowed ? 'text-neutral-400' : 'text-red-400'); name.textContent = `${t.group} · ${t.name}`;
-      const val = document.createElement('div'); val.className = 'text-sm break-all'; val.textContent = t.value;
+      const val = document.createElement('div'); val.className = 'text-sm break-all whitespace-pre-line'; val.textContent = t.value;
+      if (String(t.value).endsWith(' UTC')) {
+        const when = new Date(t.value.replace(' UTC', 'Z').replace(' ', 'T'));
+        if (!isNaN(when)) val.textContent += `\nYour time: ${when.toLocaleString()}`;
+      }
       row.append(name, val);
     }
     add('text-xs text-neutral-500 py-4', 'This lists what is inside the file. Android also keeps its own file name and saved-time record on the phone, outside the file.');
@@ -618,6 +803,10 @@ cam.addListener('level', (e) => {
   el.style.transform = `rotate(${e.roll}deg)`;
   el.style.background = Math.abs(off) < 1 ? '#4ade80' : 'rgba(255,255,255,.8)';
 });
+cam.addListener('meter', (e) => { meter = e; if (S.mode === 'pro' && !pro.iso && (proTab === 'iso' || proTab === 'shutter')) paintProValueOnly(); });
+cam.addListener('histogram', (e) => { if (S.mode === 'pro' && assist.histogram) drawHistogram(e); });
+cam.addListener('peaking', (e) => { if (S.mode === 'pro' && assist.peaking) { $('#peak').src = e.data; $('#peak').hidden = false; } });
+cam.addListener('code', showCode);
 cam.addListener('volume', (e) => {
   if (S.volume === 'shutter') pressShutter();
   else if (S.volume === 'zoom') setZoom(zoom * (e.dir > 0 ? 1.15 : 1 / 1.15));

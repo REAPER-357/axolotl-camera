@@ -1,6 +1,6 @@
 {
   "name": "axolotl-cam",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "AXOLOTL CAMERA: offline, no AI, minimal metadata camera",
   "scripts": {

@@ -1,5 +1,5 @@
 # AXOLOTL CAMERA (AXOLOTL CAM)
-Build 1.0.0, 2026-11-30
+Build 1.1.0, 2026-11-30
 
 Offline camera for Android 10 and newer. No AI, no internet permission, no location permission.
 
@@ -12,6 +12,15 @@ Offline camera for Android 10 and newer. No AI, no internet permission, no locat
     npm run android:sync
 
 `npm test` checks the metadata scrubbers (needs a JDK).
+
+## Pro mode
+ISO, shutter, manual focus, white balance (presets and Kelvin), exposure compensation,
+live histogram and focus peaking. Controls your camera does not support are switched off.
+Manual settings reset when you change mode or camera.
+
+## Scan mode
+Reads QR codes and barcodes on the phone with ZXing (open source). Shows plain text with a
+copy button and never opens links.
 
 ## Your icons
 - `www/icon.png`: emblem on the settings page
@@ -30,8 +39,7 @@ Add them, then run `npm run android:sync`. Built-in axolotl drawings show until 
 - Filters apply to photos, not video.
 
 ## Not in this build yet
-Manual (Pro) mode, histogram, focus peaking, QR scanner, slow motion, RAW, HDR, night mode,
-portrait, panorama, 2K video, audio source and audio bitrate choices, torch strength,
+Slow motion, RAW, HDR, night mode, portrait, panorama, 2K video, audio source and audio bitrate choices, torch strength,
 reordering modes, picking any save folder outside DCIM.
 
 ## Where things live
